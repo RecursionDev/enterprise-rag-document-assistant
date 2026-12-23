@@ -1,4 +1,8 @@
 package com.recursiondev.rag.enums;
 
-public class DocumentStatus {
+public enum DocumentStatus {
+    UPLOADED,
+    PROCESSING,
+    COMPLETED,
+    FAILED
 }
