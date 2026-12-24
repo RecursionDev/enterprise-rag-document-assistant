@@ -1,4 +1,12 @@
 package com.recursiondev.rag.dto.response;
 
-public class ChatResponse {
+import java.util.List;
+
+public record ChatResponse(
+
+        String question,
+        String answer,
+        List<SourceReference> sources
+
+) {
 }
