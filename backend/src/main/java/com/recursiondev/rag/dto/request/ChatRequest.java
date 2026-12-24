@@ -1,4 +1,13 @@
 package com.recursiondev.rag.dto.request;
 
-public class ChatRequest {
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+public record ChatRequest(
+
+        @NotBlank(message = "Question is required")
+        @Size(max = 2000, message = "Question is too long")
+        String question
+
+) {
 }
