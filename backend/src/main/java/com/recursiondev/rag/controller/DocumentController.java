@@ -1,12 +1,13 @@
-
 package com.recursiondev.rag.controller;
 
 import com.recursiondev.rag.dto.response.DocumentResponse;
-import com.recursiondev.rag.enums.DocumentStatus;
 import com.recursiondev.rag.service.document.DocumentService;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -21,36 +22,36 @@ public class DocumentController {
         this.documentService = documentService;
     }
 
-    // 1. Get all uploaded documents
-    @GetMapping
-    public ResponseEntity<List<DocumentResponse>> getAllDocuments() {
+    // Upload and process PDF/TXT files
+    @PostMapping(
+            value = "/upload",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    public ResponseEntity<DocumentResponse> upload(
+            @RequestParam("file") MultipartFile file) {
 
-        List<DocumentResponse> documents =
-                documentService.getAllDocuments();
+        DocumentResponse result = documentService.upload(file);
 
-        return ResponseEntity.ok(documents);
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(result);
     }
 
-    // 2. Get document details by ID
+    // List uploaded documents
+    @GetMapping
+    public ResponseEntity<List<DocumentResponse>> getAll() {
+        return ResponseEntity.ok(
+                documentService.getAllDocuments()
+        );
+    }
+
+    // Get document details
     @GetMapping("/{id}")
-    public ResponseEntity<DocumentResponse> getDocumentById(
+    public ResponseEntity<DocumentResponse> getById(
             @PathVariable UUID id) {
 
-        DocumentResponse document =
-                documentService.getDocumentById(id);
-
-        return ResponseEntity.ok(document);
-    }
-
-    // 3. Update document processing status
-    @PatchMapping("/{id}/status")
-    public ResponseEntity<DocumentResponse> updateDocumentStatus(
-            @PathVariable UUID id,
-            @RequestParam DocumentStatus status) {
-
-        DocumentResponse document =
-                documentService.updateStatus(id, status);
-
-        return ResponseEntity.ok(document);
+        return ResponseEntity.ok(
+                documentService.getDocumentById(id)
+        );
     }
 }
