@@ -2,6 +2,7 @@
 package com.recursiondev.rag.entity;
 
 import jakarta.persistence.*;
+
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -13,6 +14,10 @@ public class ChatHistory {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "conversation_id")
+    private Conversation conversation;
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String question;
@@ -26,7 +31,12 @@ public class ChatHistory {
     public ChatHistory() {
     }
 
-    public ChatHistory(String question, String answer) {
+    public ChatHistory(
+            Conversation conversation,
+            String question,
+            String answer) {
+
+        this.conversation = conversation;
         this.question = question;
         this.answer = answer;
     }
@@ -40,6 +50,14 @@ public class ChatHistory {
 
     public UUID getId() {
         return id;
+    }
+
+    public Conversation getConversation() {
+        return conversation;
+    }
+
+    public void setConversation(Conversation conversation) {
+        this.conversation = conversation;
     }
 
     public String getQuestion() {
