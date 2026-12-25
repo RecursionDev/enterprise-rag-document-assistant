@@ -13,4 +13,7 @@ public interface ChatHistoryRepository
         extends JpaRepository<ChatHistory, UUID> {
 
     List<ChatHistory> findAllByOrderByCreatedAtDesc();
+
+    List<ChatHistory>
+    findByConversation_IdOrderByCreatedAtAsc(UUID conversationId);
 }
