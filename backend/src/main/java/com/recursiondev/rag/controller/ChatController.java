@@ -1,3 +1,4 @@
+
 package com.recursiondev.rag.controller;
 
 import com.recursiondev.rag.dto.request.ChatRequest;
@@ -5,6 +6,7 @@ import com.recursiondev.rag.dto.response.ChatResponse;
 import com.recursiondev.rag.service.ai.RagService;
 
 import jakarta.validation.Valid;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -22,8 +24,10 @@ public class ChatController {
     public ResponseEntity<ChatResponse> askQuestion(
             @Valid @RequestBody ChatRequest request) {
 
-        ChatResponse response =
-                ragService.ask(request.question());
+        ChatResponse response = ragService.ask(
+                request.question(),
+                request.conversationId()
+        );
 
         return ResponseEntity.ok(response);
     }
