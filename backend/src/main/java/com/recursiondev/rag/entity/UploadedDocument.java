@@ -24,6 +24,7 @@ public class UploadedDocument {
     @Column(nullable = false)
     private DocumentStatus status = DocumentStatus.UPLOADED;
 
+    @Column(nullable = false, updatable = false)
     private LocalDateTime uploadedAt;
 
     @PrePersist
