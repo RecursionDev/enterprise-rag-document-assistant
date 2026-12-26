@@ -4,9 +4,9 @@ package com.recursiondev.rag.service.ai;
 import com.recursiondev.rag.dto.response.ChatHistoryResponse;
 import com.recursiondev.rag.dto.response.ConversationResponse;
 import com.recursiondev.rag.entity.ChatHistory;
-import com.recursiondev.rag.entity.Conversation;
 import com.recursiondev.rag.repository.ChatHistoryRepository;
 import com.recursiondev.rag.repository.ConversationRepository;
+import com.recursiondev.rag.entity.Conversation;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
