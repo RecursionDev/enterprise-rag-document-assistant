@@ -39,7 +39,6 @@ public class DocumentService {
         this.embeddingService = embeddingService;
     }
 
-    // Upload, extract, split and index a document
     public DocumentResponse upload(MultipartFile file) {
 
         FileValidationUtil.validate(file);
@@ -59,51 +58,75 @@ public class DocumentService {
         try {
             List<Document> extracted = pdfService.extract(file);
 
+            if (extracted == null || extracted.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Document contains no readable content"
+                );
+            }
+
             List<Document> prepared = new ArrayList<>();
 
             for (Document document : extracted) {
-                if (document.getText() == null
-                        || document.getText().isBlank()) {
+
+                String text = document.getText();
+
+                if (text == null || text.isBlank()) {
                     continue;
                 }
 
                 Map<String, Object> metadata =
                         new HashMap<>(document.getMetadata());
 
-                metadata.put("document_id", entity.getId().toString());
+                metadata.put(
+                        "document_id",
+                        entity.getId().toString()
+                );
                 metadata.put("file_name", fileName);
 
-                prepared.add(
-                        new Document(document.getText(), metadata)
-                );
+                prepared.add(new Document(text, metadata));
             }
 
-            List<Document> chunks = chunkingService.split(prepared);
+            List<Document> chunks =
+                    chunkingService.split(prepared);
 
-            if (chunks.isEmpty()) {
-                throw new IllegalStateException(
-                        "No readable text found in the document"
+            if (chunks == null || chunks.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "No readable text chunks generated"
                 );
             }
 
             embeddingService.storeDocuments(chunks);
 
             entity.setStatus(DocumentStatus.COMPLETED);
+            return toResponse(repository.save(entity));
+
+        } catch (IllegalArgumentException ex) {
+
+            markAsFailed(entity);
+
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Document could not be processed",
+                    ex
+            );
 
         } catch (Exception ex) {
-            entity.setStatus(DocumentStatus.FAILED);
-            repository.save(entity);
+
+            markAsFailed(entity);
 
             throw new ResponseStatusException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Document processing failed", ex
+                    "Document processing failed",
+                    ex
             );
         }
-
-        return toResponse(repository.save(entity));
     }
 
-    // Get all uploaded documents
+    private void markAsFailed(UploadedDocument entity) {
+        entity.setStatus(DocumentStatus.FAILED);
+        repository.save(entity);
+    }
+
     public List<DocumentResponse> getAllDocuments() {
         return repository.findAll()
                 .stream()
@@ -111,19 +134,42 @@ public class DocumentService {
                 .toList();
     }
 
-    // Get document by ID
     public DocumentResponse getDocumentById(UUID id) {
         return toResponse(findDocument(id));
     }
 
-    // Update processing status
+    // Search document metadata by filename
+    public List<DocumentResponse> searchDocuments(String query) {
+
+        if (query == null || query.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Search query cannot be empty"
+            );
+        }
+
+        String cleanQuery = query.strip();
+
+        if (cleanQuery.length() > 200) {
+            throw new IllegalArgumentException(
+                    "Search query is too long"
+            );
+        }
+
+        return repository
+                .findByFileNameContainingIgnoreCaseOrderByUploadedAtDesc(
+                        cleanQuery
+                )
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
     public DocumentResponse updateStatus(
             UUID id,
             DocumentStatus status) {
 
         if (status == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
+            throw new IllegalArgumentException(
                     "Document status is required"
             );
         }
@@ -142,7 +188,9 @@ public class DocumentService {
                 ));
     }
 
-    private DocumentResponse toResponse(UploadedDocument document) {
+    private DocumentResponse toResponse(
+            UploadedDocument document) {
+
         return new DocumentResponse(
                 document.getId(),
                 document.getFileName(),
