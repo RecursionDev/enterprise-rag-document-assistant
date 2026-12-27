@@ -1,3 +1,4 @@
+
 package com.recursiondev.rag.controller;
 
 import com.recursiondev.rag.dto.response.DocumentResponse;
@@ -22,7 +23,7 @@ public class DocumentController {
         this.documentService = documentService;
     }
 
-    // Upload and process PDF/TXT files
+    // Upload a PDF or TXT document
     @PostMapping(
             value = "/upload",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE
@@ -30,22 +31,34 @@ public class DocumentController {
     public ResponseEntity<DocumentResponse> upload(
             @RequestParam("file") MultipartFile file) {
 
-        DocumentResponse result = documentService.upload(file);
+        DocumentResponse response =
+                documentService.upload(file);
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body(result);
+                .body(response);
     }
 
-    // List uploaded documents
+    // Retrieve all uploaded documents
     @GetMapping
     public ResponseEntity<List<DocumentResponse>> getAll() {
+
         return ResponseEntity.ok(
                 documentService.getAllDocuments()
         );
     }
 
-    // Get document details
+    // Search documents using filename
+    @GetMapping("/search")
+    public ResponseEntity<List<DocumentResponse>> search(
+            @RequestParam("query") String query) {
+
+        return ResponseEntity.ok(
+                documentService.searchDocuments(query)
+        );
+    }
+
+    // Get one document by UUID
     @GetMapping("/{id}")
     public ResponseEntity<DocumentResponse> getById(
             @PathVariable UUID id) {
