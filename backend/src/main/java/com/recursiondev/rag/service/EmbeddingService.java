@@ -1,5 +1,5 @@
 
-package com.recursiondev.rag.service.vector;
+package com.recursiondev.rag.service;
 
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;

@@ -4,7 +4,7 @@ package com.recursiondev.rag.service.ai;
 import com.recursiondev.rag.dto.response.ChatHistoryResponse;
 import com.recursiondev.rag.dto.response.ChatResponse;
 import com.recursiondev.rag.dto.response.SourceReference;
-import com.recursiondev.rag.service.vector.EmbeddingService;
+import com.recursiondev.rag.service.EmbeddingService;
 
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.prompt.PromptTemplate;

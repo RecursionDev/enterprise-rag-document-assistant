@@ -4,7 +4,7 @@ import com.recursiondev.rag.dto.response.DocumentResponse;
 import com.recursiondev.rag.entity.UploadedDocument;
 import com.recursiondev.rag.enums.DocumentStatus;
 import com.recursiondev.rag.repository.DocumentRepository;
-import com.recursiondev.rag.service.vector.EmbeddingService;
+import com.recursiondev.rag.service.EmbeddingService;
 import com.recursiondev.rag.util.FileValidationUtil;
 
 import org.springframework.ai.document.Document;
@@ -186,6 +186,14 @@ public class DocumentService {
                         HttpStatus.NOT_FOUND,
                         "Document not found"
                 ));
+        
+    }
+    
+    public void deleteDocument(UUID id) {
+
+        UploadedDocument document = findDocument(id);
+
+        repository.delete(document);
     }
 
     private DocumentResponse toResponse(
