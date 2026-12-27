@@ -1,4 +1,5 @@
-package com.recursiondev.rag.service;
+
+package com.recursiondev.rag.service.vector;
 
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
@@ -16,31 +17,34 @@ public class EmbeddingService {
         this.vectorStore = vectorStore;
     }
 
-    // Generate embeddings and store chunks
-    public void storeDocuments(List<Document> documents) {
-        if (documents == null || documents.isEmpty()) {
+    // Generate embeddings and store document chunks
+    public void storeDocuments(List<Document> chunks) {
+
+        if (chunks == null || chunks.isEmpty()) {
             throw new IllegalArgumentException(
-                    "No document chunks to store"
+                    "Document chunks cannot be empty"
             );
         }
 
-        vectorStore.add(documents);
+        vectorStore.add(chunks);
     }
 
-    // Retrieve relevant document chunks
+    // Retrieve the top 5 matching document chunks
     public List<Document> searchSimilar(String question) {
+
         if (question == null || question.isBlank()) {
             throw new IllegalArgumentException(
-                    "Question cannot be empty"
+                    "Search question cannot be empty"
             );
         }
 
-        List<Document> results = vectorStore.similaritySearch(
-                SearchRequest.builder()
-                        .query(question)
-                        .topK(4)
-                        .build()
-        );
+        SearchRequest request = SearchRequest.builder()
+                .query(question.strip())
+                .topK(5)
+                .build();
+
+        List<Document> results =
+                vectorStore.similaritySearch(request);
 
         return results == null ? List.of() : results;
     }
