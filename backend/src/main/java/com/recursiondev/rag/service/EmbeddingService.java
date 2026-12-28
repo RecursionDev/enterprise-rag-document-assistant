@@ -1,5 +1,5 @@
 
-package com.recursiondev.rag.service.vector;
+package com.recursiondev.rag.service;
 
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
@@ -7,6 +7,7 @@ import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class EmbeddingService {
@@ -17,7 +18,7 @@ public class EmbeddingService {
         this.vectorStore = vectorStore;
     }
 
-    // Generate embeddings and store document chunks
+    // Store document chunks and their embeddings
     public void storeDocuments(List<Document> chunks) {
 
         if (chunks == null || chunks.isEmpty()) {
@@ -29,7 +30,7 @@ public class EmbeddingService {
         vectorStore.add(chunks);
     }
 
-    // Retrieve the top 5 matching document chunks
+    // Retrieve relevant chunks
     public List<Document> searchSimilar(String question) {
 
         if (question == null || question.isBlank()) {
@@ -47,5 +48,19 @@ public class EmbeddingService {
                 vectorStore.similaritySearch(request);
 
         return results == null ? List.of() : results;
+    }
+
+    // Delete all chunks belonging to one uploaded document
+    public void deleteDocumentEmbeddings(UUID documentId) {
+
+        if (documentId == null) {
+            throw new IllegalArgumentException(
+                    "Document ID is required"
+            );
+        }
+
+        String filter = "document_id == '" + documentId + "'";
+
+        vectorStore.delete(filter);
     }
 }
