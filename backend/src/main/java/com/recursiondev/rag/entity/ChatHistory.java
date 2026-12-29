@@ -8,15 +8,15 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 
 @Entity
-@Table(name = "chat_history")
+@Table(name = "chat_history", indexes = {@Index(name = "idx_chat_conversation", columnList = "conversation_id")})
 public class ChatHistory {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "conversation_id")
+    @ManyToOne(fetch = FetchType.LAZY,  optional = false)
+    @JoinColumn(name = "conversation_id", nullable = false)
     private Conversation conversation;
 
     @Column(nullable = false, columnDefinition = "TEXT")
