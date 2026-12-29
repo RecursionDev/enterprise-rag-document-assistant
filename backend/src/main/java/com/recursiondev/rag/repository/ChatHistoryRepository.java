@@ -18,27 +18,30 @@ import java.util.UUID;
 public interface ChatHistoryRepository
         extends JpaRepository<ChatHistory, UUID> {
 
-    // Existing methods
-    List<ChatHistory> findAllByOrderByCreatedAtDesc();
-
+    // Newest saved messages first
     List<ChatHistory>
-    findByConversation_IdOrderByCreatedAtAsc(
-            UUID conversationId
-    );
+    findAllByOrderByCreatedAtDescIdDesc();
 
-    // Paginated chat history
-    Page<ChatHistory> findAllByOrderByCreatedAtDesc(
+    // Newest messages first, paginated
+    Page<ChatHistory>
+    findAllByOrderByCreatedAtDescIdDesc(
             Pageable pageable
     );
 
-    // Paginated conversation messages
+    // Chronological conversation messages
+    List<ChatHistory>
+    findByConversation_IdOrderByCreatedAtAscIdAsc(
+            UUID conversationId
+    );
+
+    // Chronological conversation messages, paginated
     Page<ChatHistory>
-    findByConversation_IdOrderByCreatedAtAsc(
+    findByConversation_IdOrderByCreatedAtAscIdAsc(
             UUID conversationId,
             Pageable pageable
     );
 
-    // Remove messages before deleting their conversation
+    // Delete messages when deleting a conversation
     @Modifying
     @Query("""
             DELETE FROM ChatHistory h
