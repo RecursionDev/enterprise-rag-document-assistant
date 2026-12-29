@@ -1,63 +1,31 @@
 
 package com.recursiondev.rag.service.document;
 
-import com.recursiondev.rag.dto.response.DocumentResponse;
-import com.recursiondev.rag.dto.response.DocumentStatsResponse;
-import com.recursiondev.rag.entity.UploadedDocument;
-import com.recursiondev.rag.enums.DocumentStatus;
-import com.recursiondev.rag.repository.DocumentRepository;
-import com.recursiondev.rag.service.EmbeddingService;
 import com.recursiondev.rag.util.FileValidationUtil;
 
 import org.springframework.ai.document.Document;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-
+import org.springframework.ai.reader.pdf.PagePdfDocumentReader;
+import org.springframework.ai.reader.pdf.config.PdfDocumentReaderConfig;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
 
 @Service
-public class DocumentService {
+public class PdfProcessingService {
 
-    private static final Set<String> ALLOWED_SORT_FIELDS =
-            Set.of(
-                    "uploadedAt",
-                    "fileName",
-                    "fileSize",
-                    "status"
-            );
-
-    private final DocumentRepository repository;
-    private final PdfProcessingService pdfService;
-    private final ChunkingService chunkingService;
-    private final EmbeddingService embeddingService;
-
-    public DocumentService(
-            DocumentRepository repository,
-            PdfProcessingService pdfService,
-            ChunkingService chunkingService,
-            EmbeddingService embeddingService) {
-
-        this.repository = repository;
-        this.pdfService = pdfService;
-        this.chunkingService = chunkingService;
-        this.embeddingService = embeddingService;
-    }
-
-    // Upload and process PDF/TXT
-    public DocumentResponse upload(MultipartFile file) {
+    public List<Document> extract(MultipartFile file) {
 
         FileValidationUtil.validate(file);
 
@@ -65,283 +33,165 @@ public class DocumentService {
                 file.getOriginalFilename()
         );
 
-        UploadedDocument entity = new UploadedDocument();
-
-        entity.setFileName(fileName);
-        entity.setContentType(file.getContentType());
-        entity.setFileSize(file.getSize());
-        entity.setStatus(DocumentStatus.PROCESSING);
-
-        entity = repository.save(entity);
+        String lowerName = fileName.toLowerCase(
+                Locale.ROOT
+        );
 
         try {
-            List<Document> extracted = pdfService.extract(file);
-
-            if (extracted == null || extracted.isEmpty()) {
-                throw new IllegalArgumentException(
-                        "Document contains no readable content"
-                );
+            if (lowerName.endsWith(".txt")) {
+                return extractText(file, fileName);
             }
 
-            List<Document> prepared = new ArrayList<>();
+            return extractPdf(file, fileName);
 
-            for (Document document : extracted) {
-
-                String text = document.getText();
-
-                if (text == null || text.isBlank()) {
-                    continue;
-                }
-
-                Map<String, Object> metadata =
-                        new HashMap<>(document.getMetadata());
-
-                metadata.put(
-                        "document_id",
-                        entity.getId().toString()
-                );
-
-                metadata.put("file_name", fileName);
-
-                prepared.add(new Document(text, metadata));
-            }
-
-            List<Document> chunks =
-                    chunkingService.split(prepared);
-
-            if (chunks == null || chunks.isEmpty()) {
-                throw new IllegalArgumentException(
-                        "No readable text chunks generated"
-                );
-            }
-
-            embeddingService.storeDocuments(chunks);
-
-            entity.setStatus(DocumentStatus.COMPLETED);
-
-            return toResponse(repository.save(entity));
-
-        } catch (IllegalArgumentException ex) {
-
-            markAsFailed(entity);
-
-            throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Document could not be processed",
-                    ex
-            );
+        } catch (ResponseStatusException ex) {
+            throw ex;
 
         } catch (Exception ex) {
-
-            markAsFailed(entity);
-
             throw new ResponseStatusException(
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Document processing failed",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Document text extraction failed",
                     ex
             );
         }
     }
 
-    private void markAsFailed(UploadedDocument entity) {
-        entity.setStatus(DocumentStatus.FAILED);
-        repository.save(entity);
-    }
+    private List<Document> extractPdf(
+            MultipartFile file,
+            String fileName) throws IOException {
 
-    // Existing non-paginated endpoint
-    @Transactional(readOnly = true)
-    public List<DocumentResponse> getAllDocuments() {
+        ByteArrayResource resource =
+                new ByteArrayResource(file.getBytes()) {
 
-        return repository.findAll()
-                .stream()
-                .map(this::toResponse)
-                .toList();
-    }
+                    @Override
+                    public String getFilename() {
+                        return fileName;
+                    }
+                };
 
-    // Paginated and sorted document listing
-    @Transactional(readOnly = true)
-    public Page<DocumentResponse> getDocuments(
-            int page,
-            int size,
-            String sortBy,
-            String direction) {
+        PdfDocumentReaderConfig config =
+                PdfDocumentReaderConfig.builder()
+                        .withPagesPerDocument(1)
+                        .build();
 
-        Pageable pageable = createPageable(
-                page,
-                size,
-                sortBy,
-                direction
-        );
+        PagePdfDocumentReader reader =
+                new PagePdfDocumentReader(
+                        resource,
+                        config
+                );
 
-        return repository.findAll(pageable)
-                .map(this::toResponse);
-    }
+        List<Document> pages = reader.read();
 
-    // Filter by processing status
-    @Transactional(readOnly = true)
-    public Page<DocumentResponse> getDocumentsByStatus(
-            DocumentStatus status,
-            int page,
-            int size) {
-
-        if (status == null) {
-            throw new IllegalArgumentException(
-                    "Document status is required"
+        if (pages == null || pages.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "No readable PDF pages found"
             );
         }
 
-        Pageable pageable = createPageable(
-                page,
-                size,
-                "uploadedAt",
-                "desc"
-        );
+        List<Document> extracted = new ArrayList<>();
 
-        return repository.findByStatus(status, pageable)
-                .map(this::toResponse);
-    }
+        int pageIndex = 0;
 
-    // Search document filenames
-    @Transactional(readOnly = true)
-    public List<DocumentResponse> searchDocuments(
-            String query) {
+        for (Document page : pages) {
 
-        if (query == null || query.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Search query cannot be empty"
+            pageIndex++;
+
+            String text = normalizeText(page.getText());
+
+            if (text.isBlank()) {
+                continue;
+            }
+
+            Map<String, Object> metadata =
+                    new HashMap<>(page.getMetadata());
+
+            metadata.put("file_name", fileName);
+            metadata.put("file_type", "pdf");
+
+            // Keep the reader's page number when provided
+            Object pageNumber = metadata.get(
+                    "page_number"
+            );
+
+            if (pageNumber == null) {
+                pageNumber = metadata.get("page");
+            }
+
+            if (pageNumber == null) {
+                pageNumber = pageIndex;
+            }
+
+            metadata.put("page_number", pageNumber);
+
+            extracted.add(
+                    new Document(text, metadata)
             );
         }
 
-        String cleanQuery = query.strip();
-
-        if (cleanQuery.length() > 200) {
-            throw new IllegalArgumentException(
-                    "Search query is too long"
+        if (extracted.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "PDF contains no extractable text"
             );
         }
 
-        return repository
-                .findByFileNameContainingIgnoreCaseOrderByUploadedAtDesc(
-                        cleanQuery
-                )
-                .stream()
-                .map(this::toResponse)
-                .toList();
+        return extracted;
     }
 
-    // Retrieve one document
-    @Transactional(readOnly = true)
-    public DocumentResponse getDocumentById(UUID id) {
-        return toResponse(findDocument(id));
-    }
+    private List<Document> extractText(
+            MultipartFile file,
+            String fileName) throws IOException {
 
-    // Internal processing status update
-    public DocumentResponse updateStatus(
-            UUID id,
-            DocumentStatus status) {
+        String text;
 
-        if (status == null) {
-            throw new IllegalArgumentException(
-                    "Document status is required"
+        try {
+            text = StandardCharsets.UTF_8
+                    .newDecoder()
+                    .decode(
+                            ByteBuffer.wrap(file.getBytes())
+                    )
+                    .toString();
+
+        } catch (CharacterCodingException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "TXT file must use UTF-8 encoding",
+                    ex
             );
         }
 
-        UploadedDocument document = findDocument(id);
+        text = normalizeText(text);
 
-        document.setStatus(status);
+        if (text.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "TXT file contains no readable text"
+            );
+        }
 
-        return toResponse(repository.save(document));
-    }
+        Map<String, Object> metadata =
+                new HashMap<>();
 
-    // Delete embeddings before deleting document metadata
-    public void deleteDocument(UUID id) {
+        metadata.put("file_name", fileName);
+        metadata.put("file_type", "txt");
+        metadata.put("page_number", 1);
 
-        UploadedDocument document = findDocument(id);
-
-        embeddingService.deleteDocumentEmbeddings(id);
-
-        repository.delete(document);
-    }
-
-    // Dashboard statistics
-    @Transactional(readOnly = true)
-    public DocumentStatsResponse getDocumentStats() {
-
-        return new DocumentStatsResponse(
-                repository.count(),
-                repository.countByStatus(DocumentStatus.UPLOADED),
-                repository.countByStatus(DocumentStatus.PROCESSING),
-                repository.countByStatus(DocumentStatus.COMPLETED),
-                repository.countByStatus(DocumentStatus.FAILED)
+        return List.of(
+                new Document(text, metadata)
         );
     }
 
-    // Validate pagination and sorting
-    private Pageable createPageable(
-            int page,
-            int size,
-            String sortBy,
-            String direction) {
+    private String normalizeText(String text) {
 
-        if (page < 0) {
-            throw new IllegalArgumentException(
-                    "Page number cannot be negative"
-            );
+        if (text == null) {
+            return "";
         }
 
-        if (size < 1 || size > 100) {
-            throw new IllegalArgumentException(
-                    "Page size must be between 1 and 100"
-            );
-        }
-
-        if (!ALLOWED_SORT_FIELDS.contains(sortBy)) {
-            throw new IllegalArgumentException(
-                    "Invalid sorting field"
-            );
-        }
-
-        Sort.Direction sortDirection;
-
-        if ("asc".equalsIgnoreCase(direction)) {
-            sortDirection = Sort.Direction.ASCENDING;
-
-        } else if ("desc".equalsIgnoreCase(direction)) {
-            sortDirection = Sort.Direction.DESCENDING;
-
-        } else {
-            throw new IllegalArgumentException(
-                    "Sort direction must be asc or desc"
-            );
-        }
-
-        Sort sort = Sort.by(
-                sortDirection,
-                sortBy
-        ).and(Sort.by(Sort.Direction.ASC, "id"));
-
-        return PageRequest.of(page, size, sort);
-    }
-
-    private UploadedDocument findDocument(UUID id) {
-
-        return repository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Document not found"
-                ));
-    }
-
-    private DocumentResponse toResponse(
-            UploadedDocument document) {
-
-        return new DocumentResponse(
-                document.getId(),
-                document.getFileName(),
-                document.getContentType(),
-                document.getFileSize(),
-                document.getStatus(),
-                document.getUploadedAt()
-        );
+        return text
+                .replace("\r\n", "\n")
+                .replace('\r', '\n')
+                .replace("\u0000", "")
+                .strip();
     }
 }
