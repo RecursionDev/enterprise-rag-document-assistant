@@ -44,16 +44,33 @@ public class PdfProcessingService {
 
             return extractPdf(file, fileName);
 
+
         } catch (ResponseStatusException ex) {
+
+            markAsFailed(entity);
             throw ex;
 
-        } catch (Exception ex) {
+        } catch (IllegalArgumentException ex) {
+
+            markAsFailed(entity);
+
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Document text extraction failed",
+                    "Document could not be processed",
+                    ex
+            );
+
+        } catch (Exception ex) {
+
+            markAsFailed(entity);
+
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Document processing failed",
                     ex
             );
         }
+
     }
 
     private List<Document> extractPdf(
