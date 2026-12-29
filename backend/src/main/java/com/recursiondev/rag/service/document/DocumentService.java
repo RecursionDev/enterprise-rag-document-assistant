@@ -304,10 +304,10 @@ public class DocumentService {
         Sort.Direction sortDirection;
 
         if ("asc".equalsIgnoreCase(direction)) {
-            sortDirection = Sort.Direction.ASCENDING;
+            sortDirection = Sort.Direction.ASC;
 
         } else if ("desc".equalsIgnoreCase(direction)) {
-            sortDirection = Sort.Direction.DESCENDING;
+            sortDirection = Sort.Direction.DESC;
 
         } else {
             throw new IllegalArgumentException(
