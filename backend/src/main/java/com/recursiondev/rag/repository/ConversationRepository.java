@@ -15,11 +15,13 @@ import java.util.UUID;
 public interface ConversationRepository
         extends JpaRepository<Conversation, UUID> {
 
-    // Existing method retained
-    List<Conversation> findAllByOrderByCreatedAtDesc();
+    // Newest conversations first
+    List<Conversation>
+    findAllByOrderByCreatedAtDescIdDesc();
 
-    // Paginated conversation history
-    Page<Conversation> findAllByOrderByCreatedAtDesc(
+    // Paginated conversation listing
+    Page<Conversation>
+    findAllByOrderByCreatedAtDescIdDesc(
             Pageable pageable
     );
 }
