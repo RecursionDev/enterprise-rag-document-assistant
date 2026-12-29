@@ -8,7 +8,7 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 
 @Entity
-@Table(name = "chat_history")
+@Table(name = "chat_history", indexes = {@Index(name = "idx_chat_conversation", columnList = "conversation_id")})
 public class ChatHistory {
 
     @Id
