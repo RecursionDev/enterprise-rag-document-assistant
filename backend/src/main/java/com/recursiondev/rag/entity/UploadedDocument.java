@@ -6,7 +6,13 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "uploaded_documents")
+@Table(
+        name = "uploaded_documents",
+        indexes = {
+                @Index(name = "idx_document_status", columnList = "status"),
+                @Index(name = "idx_document_uploaded_at", columnList = "uploaded_at")
+        }
+)
 public class UploadedDocument {
 
     @Id
