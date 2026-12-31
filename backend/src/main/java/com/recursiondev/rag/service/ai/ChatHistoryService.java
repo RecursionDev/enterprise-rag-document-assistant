@@ -11,6 +11,7 @@ import com.recursiondev.rag.repository.ConversationRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,10 +33,11 @@ public class ChatHistoryService {
             ConversationRepository conversationRepository) {
 
         this.chatRepository = chatRepository;
-        this.conversationRepository = conversationRepository;
+        this.conversationRepository =
+                conversationRepository;
     }
 
-    // Save a question and its answer
+    // Save question and answer
     @Transactional
     public ChatHistoryResponse saveChat(
             String question,
@@ -77,7 +79,9 @@ public class ChatHistoryService {
             );
 
         } else {
-            conversation = findConversation(conversationId);
+            conversation = findConversation(
+                    conversationId
+            );
         }
 
         ChatHistory history = new ChatHistory(
@@ -91,7 +95,7 @@ public class ChatHistoryService {
         );
     }
 
-    // Backward-compatible method
+    // Existing overload
     @Transactional
     public ChatHistoryResponse saveChat(
             String question,
@@ -100,7 +104,7 @@ public class ChatHistoryService {
         return saveChat(question, answer, null);
     }
 
-    // List conversations: newest first
+    // Get conversations
     @Transactional(readOnly = true)
     public List<ConversationResponse> getConversations() {
 
@@ -111,13 +115,16 @@ public class ChatHistoryService {
                 .toList();
     }
 
-    // Paginated conversations: newest first
+    // Paginated conversation listing
     @Transactional(readOnly = true)
     public Page<ConversationResponse> getConversations(
             int page,
             int size) {
 
-        Pageable pageable = createPageable(page, size);
+        Pageable pageable = createPageable(
+                page,
+                size
+        );
 
         return conversationRepository
                 .findAllByOrderByCreatedAtDescIdDesc(
@@ -126,7 +133,50 @@ public class ChatHistoryService {
                 .map(this::toConversationResponse);
     }
 
-    // Messages inside one conversation: oldest first
+    // New: search conversation titles
+    @Transactional(readOnly = true)
+    public Page<ConversationResponse> searchConversations(
+            String keyword,
+            int page,
+            int size) {
+
+        if (keyword == null || keyword.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Search keyword is required"
+            );
+        }
+
+        String cleanKeyword = keyword.strip();
+
+        if (cleanKeyword.length() > 200) {
+            throw new IllegalArgumentException(
+                    "Keyword cannot exceed 200 characters"
+            );
+        }
+
+        Pageable pageable = PageRequest.of(
+                validatePage(page),
+                validateSize(size),
+                Sort.by(
+                        Sort.Direction.DESC,
+                        "createdAt"
+                ).and(
+                        Sort.by(
+                                Sort.Direction.DESC,
+                                "id"
+                        )
+                )
+        );
+
+        return conversationRepository
+                .findByTitleContainingIgnoreCase(
+                        cleanKeyword,
+                        pageable
+                )
+                .map(this::toConversationResponse);
+    }
+
+    // Get conversation messages
     @Transactional(readOnly = true)
     public List<ChatHistoryResponse>
     getConversationMessages(UUID conversationId) {
@@ -142,7 +192,7 @@ public class ChatHistoryService {
                 .toList();
     }
 
-    // Paginated messages: oldest first
+    // Paginated conversation messages
     @Transactional(readOnly = true)
     public Page<ChatHistoryResponse> getConversationMessages(
             UUID conversationId,
@@ -151,7 +201,10 @@ public class ChatHistoryService {
 
         findConversation(conversationId);
 
-        Pageable pageable = createPageable(page, size);
+        Pageable pageable = createPageable(
+                page,
+                size
+        );
 
         return chatRepository
                 .findByConversation_IdOrderByCreatedAtAscIdAsc(
@@ -161,7 +214,7 @@ public class ChatHistoryService {
                 .map(this::toChatResponse);
     }
 
-    // Global chat history: newest first
+    // All chat history
     @Transactional(readOnly = true)
     public List<ChatHistoryResponse> getAllChats() {
 
@@ -178,20 +231,18 @@ public class ChatHistoryService {
             int page,
             int size) {
 
-        Pageable pageable = createPageable(page, size);
-
         return chatRepository
                 .findAllByOrderByCreatedAtDescIdDesc(
-                        pageable
+                        createPageable(page, size)
                 )
                 .map(this::toChatResponse);
     }
 
-    // Get a single history record
+    // Get one history record
     @Transactional(readOnly = true)
     public ChatHistoryResponse getChatById(UUID id) {
 
-        ChatHistory history = chatRepository.findById(id)
+        ChatHistory chat = chatRepository.findById(id)
                 .orElseThrow(() ->
                         new ResponseStatusException(
                                 HttpStatus.NOT_FOUND,
@@ -199,10 +250,10 @@ public class ChatHistoryService {
                         )
                 );
 
-        return toChatResponse(history);
+        return toChatResponse(chat);
     }
 
-    // Delete a single message record
+    // Delete one history record
     @Transactional
     public void deleteChat(UUID id) {
 
@@ -216,7 +267,7 @@ public class ChatHistoryService {
         chatRepository.deleteById(id);
     }
 
-    // Rename a conversation
+    // Rename conversation
     @Transactional
     public ConversationResponse renameConversation(
             UUID conversationId,
@@ -246,7 +297,7 @@ public class ChatHistoryService {
         );
     }
 
-    // Delete a conversation and its chat records
+    // Delete conversation and its messages
     @Transactional
     public void deleteConversation(UUID conversationId) {
 
@@ -271,15 +322,18 @@ public class ChatHistoryService {
                 );
     }
 
-    private Pageable createPageable(
-            int page,
-            int size) {
+    private int validatePage(int page) {
 
         if (page < 0) {
             throw new IllegalArgumentException(
-                    "Page number cannot be negative"
+                    "Page cannot be negative"
             );
         }
+
+        return page;
+    }
+
+    private int validateSize(int size) {
 
         if (size < 1 || size > MAX_PAGE_SIZE) {
             throw new IllegalArgumentException(
@@ -287,15 +341,26 @@ public class ChatHistoryService {
             );
         }
 
-        return PageRequest.of(page, size);
+        return size;
+    }
+
+    private Pageable createPageable(
+            int page,
+            int size) {
+
+        return PageRequest.of(
+                validatePage(page),
+                validateSize(size)
+        );
     }
 
     private ChatHistoryResponse toChatResponse(
             ChatHistory chat) {
 
-        UUID conversationId = chat.getConversation() == null
-                ? null
-                : chat.getConversation().getId();
+        UUID conversationId =
+                chat.getConversation() == null
+                        ? null
+                        : chat.getConversation().getId();
 
         return new ChatHistoryResponse(
                 chat.getId(),

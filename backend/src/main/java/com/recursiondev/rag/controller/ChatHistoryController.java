@@ -26,7 +26,6 @@ public class ChatHistoryController {
         this.chatHistoryService = chatHistoryService;
     }
 
-    // 1. Get paginated conversations
     @GetMapping
     public ResponseEntity<Page<ConversationResponse>>
     getConversations(
@@ -38,7 +37,23 @@ public class ChatHistoryController {
         );
     }
 
-    // 2. Get messages in a conversation
+    // New: Search conversations by title
+    @GetMapping("/search")
+    public ResponseEntity<Page<ConversationResponse>>
+    searchConversations(
+            @RequestParam String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+
+        return ResponseEntity.ok(
+                chatHistoryService.searchConversations(
+                        keyword,
+                        page,
+                        size
+                )
+        );
+    }
+
     @GetMapping("/{conversationId}/messages")
     public ResponseEntity<Page<ChatHistoryResponse>>
     getMessages(
@@ -55,7 +70,6 @@ public class ChatHistoryController {
         );
     }
 
-    // 3. Get all saved chat records
     @GetMapping("/history")
     public ResponseEntity<Page<ChatHistoryResponse>>
     getAllHistory(
@@ -67,7 +81,6 @@ public class ChatHistoryController {
         );
     }
 
-    // 4. Get one chat record
     @GetMapping("/history/{id}")
     public ResponseEntity<ChatHistoryResponse>
     getHistoryById(@PathVariable UUID id) {
@@ -77,22 +90,20 @@ public class ChatHistoryController {
         );
     }
 
-    // 5. Delete one chat record
     @DeleteMapping("/history/{id}")
     public ResponseEntity<Void>
     deleteHistory(@PathVariable UUID id) {
 
         chatHistoryService.deleteChat(id);
-
         return ResponseEntity.noContent().build();
     }
 
-    // 6. Rename a conversation
     @PatchMapping("/{conversationId}")
     public ResponseEntity<ConversationResponse>
     renameConversation(
             @PathVariable UUID conversationId,
-            @Valid @RequestBody UpdateConversationRequest request) {
+            @Valid @RequestBody
+            UpdateConversationRequest request) {
 
         return ResponseEntity.ok(
                 chatHistoryService.renameConversation(
@@ -102,12 +113,14 @@ public class ChatHistoryController {
         );
     }
 
-    // 7. Delete an entire conversation
     @DeleteMapping("/{conversationId}")
     public ResponseEntity<Void>
-    deleteConversation(@PathVariable UUID conversationId) {
+    deleteConversation(
+            @PathVariable UUID conversationId) {
 
-        chatHistoryService.deleteConversation(conversationId);
+        chatHistoryService.deleteConversation(
+                conversationId
+        );
 
         return ResponseEntity.noContent().build();
     }
