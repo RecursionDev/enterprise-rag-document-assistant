@@ -11,6 +11,9 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
 @Service
 public class DocumentSearchService {
 
@@ -21,6 +24,7 @@ public class DocumentSearchService {
         this.repository = repository;
     }
 
+    // Existing method retained for compatibility
     @Transactional(readOnly = true)
     public Page<DocumentResponse> search(
             String name,
@@ -28,9 +32,30 @@ public class DocumentSearchService {
             int page,
             int size) {
 
-        if (page < 0 || size < 1 || size > 100) {
+        return search(
+                name, status, null, null, page, size
+        );
+    }
+
+    // Advanced search including optional date range
+    @Transactional(readOnly = true)
+    public Page<DocumentResponse> search(
+            String name,
+            DocumentStatus status,
+            LocalDate from,
+            LocalDate to,
+            int page,
+            int size) {
+
+        if (page < 0) {
             throw new IllegalArgumentException(
-                    "Invalid pagination parameters"
+                    "Page cannot be negative"
+            );
+        }
+
+        if (size < 1 || size > 100) {
+            throw new IllegalArgumentException(
+                    "Page size must be between 1 and 100"
             );
         }
 
@@ -43,18 +68,46 @@ public class DocumentSearchService {
             );
         }
 
+        if (from != null && to != null
+                && from.isAfter(to)) {
+            throw new IllegalArgumentException(
+                    "From date must not be after to date"
+            );
+        }
+
+        // Non-null boundaries avoid database
+        // parameter type ambiguity.
+        LocalDateTime fromDate =
+                from == null
+                        ? LocalDate.of(1900, 1, 1)
+                        .atStartOfDay()
+                        : from.atStartOfDay();
+
+        LocalDateTime toDateExclusive =
+                to == null
+                        ? LocalDate.of(9999, 12, 31)
+                        .atStartOfDay()
+                        : to.plusDays(1).atStartOfDay();
+
         var pageable = PageRequest.of(
                 page,
                 size,
                 Sort.by(
                         Sort.Direction.DESC,
                         "uploadedAt"
-                ).and(Sort.by("id"))
+                ).and(
+                        Sort.by(
+                                Sort.Direction.ASC,
+                                "id"
+                        )
+                )
         );
 
         return repository.search(
                 cleanName,
                 status,
+                fromDate,
+                toDateExclusive,
                 pageable
         ).map(document -> new DocumentResponse(
                 document.getId(),
