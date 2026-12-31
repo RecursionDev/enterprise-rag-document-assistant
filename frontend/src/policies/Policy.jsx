@@ -2,7 +2,7 @@ export default function Policy({ page = "privacy" }) {
   const isPrivacy = page === "privacy";
 
   return (
-    <article className="mx-auto max-w-3xl px-6 py-10">
+    <article className="policy-page">
       <h1 className="mb-4 text-3xl font-semibold">
         {isPrivacy ? "Privacy Policy" : "Terms and Conditions"}
       </h1>
@@ -41,6 +41,17 @@ export default function Policy({ page = "privacy" }) {
             </section>
 
             <section>
+              
+              <h2 className="text-xl font-semibold">
+                Cookies and session storage
+              </h2>
+              <p>
+                The application uses a preference cookie to remember
+                your selected theme for up to 365 days. Browser session
+                storage remembers workspace navigation preferences.
+                These preferences are not authentication credentials.
+              </p>
+
               <h2 className="text-xl font-semibold">Data deletion</h2>
               <p>
                 Users can remove documents and conversations through
