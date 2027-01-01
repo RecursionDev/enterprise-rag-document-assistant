@@ -30,4 +30,8 @@ public interface DocumentRepository
 
     // Count documents in each state
     long countByStatus(DocumentStatus status);
+
+    //Retrieve the five most recently uploaded documents
+    List<UploadedDocument>
+    findTop5ByOrderByUploadedAtDesc();
 }
