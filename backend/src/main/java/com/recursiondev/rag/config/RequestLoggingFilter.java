@@ -8,10 +8,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 @Component
@@ -23,6 +25,12 @@ public class RequestLoggingFilter
                     RequestLoggingFilter.class
             );
 
+    private static final String REQUEST_ID =
+            "requestId";
+
+    private static final String REQUEST_ID_HEADER =
+            "X-Request-ID";
+
     @Override
     protected boolean shouldNotFilter(
             HttpServletRequest request) {
@@ -30,49 +38,56 @@ public class RequestLoggingFilter
         String path = request.getServletPath();
 
         return path == null
-                || !(
-                path.equals("/api")
-                        || path.startsWith("/api/")
-        );
+                || !(path.equals("/api")
+                || path.startsWith("/api/"));
     }
 
     @Override
     protected void doFilterInternal(
             HttpServletRequest request,
             HttpServletResponse response,
-            FilterChain filterChain)
+            FilterChain chain)
             throws ServletException, IOException {
 
-        long startTime = System.nanoTime();
+        // Generate an ID on the server.
+        // Do not trust arbitrary client-supplied IDs.
+        String requestId = UUID.randomUUID().toString();
+
+        long start = System.nanoTime();
 
         String method = request.getMethod();
         String path = request.getServletPath();
 
+        response.setHeader(
+                REQUEST_ID_HEADER,
+                requestId
+        );
+
+        // Make the ID available to other SLF4J logs
+        // on this processing thread.
+        MDC.put(REQUEST_ID, requestId);
+
         try {
-            filterChain.doFilter(
-                    request,
-                    response
-            );
+            chain.doFilter(request, response);
 
         } finally {
 
-            long elapsedNanos =
-                    System.nanoTime() - startTime;
-
             long durationMs =
                     TimeUnit.NANOSECONDS.toMillis(
-                            elapsedNanos
+                            System.nanoTime() - start
                     );
 
-            int status = response.getStatus();
-
             log.info(
-                    "API request: method={} path={} status={} durationMs={}",
+                    "requestId={} method={} path={} status={} durationMs={}",
+                    requestId,
                     method,
                     path,
-                    status,
+                    response.getStatus(),
                     durationMs
             );
+
+            // Avoid leaking request context to other requests
+            MDC.remove(REQUEST_ID);
         }
     }
 }
