@@ -133,8 +133,8 @@ public class DocumentService {
 
         } catch (Exception ex) {
 
+            ex.printStackTrace();
             markAsFailed(entity);
-
             throw new ResponseStatusException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     "Document processing failed",
