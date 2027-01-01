@@ -22,16 +22,22 @@ public interface DocumentRepository
             String fileName
     );
 
-    // Filter documents by processing status
+    // Existing status filtering
     Page<UploadedDocument> findByStatus(
             DocumentStatus status,
             Pageable pageable
     );
 
-    // Count documents in each state
+    // Existing statistics
     long countByStatus(DocumentStatus status);
 
-    //Retrieve the five most recently uploaded documents
+    // Existing recent documents
     List<UploadedDocument>
     findTop5ByOrderByUploadedAtDesc();
+
+    // New: exact filename matching, ignoring case
+    List<UploadedDocument>
+    findByFileNameIgnoreCaseOrderByUploadedAtDescIdDesc(
+            String fileName
+    );
 }
