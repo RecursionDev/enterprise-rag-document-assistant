@@ -1,100 +1,93 @@
 
 package com.recursiondev.rag.exception;
 
+import com.recursiondev.rag.dto.response.ApiErrorResponse;
+import jakarta.servlet.http.HttpServletRequest;
+
+import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    // Handle invalid input values
     @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, Object>> handleBadRequest(
+    public ResponseEntity<ApiErrorResponse> badRequest(
             IllegalArgumentException ex) {
 
-        return buildResponse(
+        return response(
                 HttpStatus.BAD_REQUEST,
                 ex.getMessage()
         );
     }
 
-    // Handle @Valid request-body validation errors
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, Object>> handleValidation(
+    public ResponseEntity<ApiErrorResponse> validation(
             MethodArgumentNotValidException ex) {
 
         String message = ex.getBindingResult()
                 .getFieldErrors()
                 .stream()
                 .map(error -> error.getDefaultMessage())
-                .filter(msg -> msg != null)
+                .filter(value -> value != null)
                 .findFirst()
                 .orElse("Invalid request");
 
-        return buildResponse(HttpStatus.BAD_REQUEST, message);
+        return response(HttpStatus.BAD_REQUEST, message);
     }
 
-    // Handle invalid or unreadable JSON
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<Map<String, Object>> handleInvalidJson(
+    public ResponseEntity<ApiErrorResponse> invalidJson(
             HttpMessageNotReadableException ex) {
 
-        return buildResponse(
+        return response(
                 HttpStatus.BAD_REQUEST,
                 "Invalid request body"
         );
     }
 
-    // Preserve HTTP status codes such as 404 and 400
     @ExceptionHandler(ResponseStatusException.class)
-    public ResponseEntity<Map<String, Object>> handleResponseStatus(
+    public ResponseEntity<ApiErrorResponse> httpError(
             ResponseStatusException ex) {
 
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("timestamp", Instant.now().toString());
-        body.put("status", ex.getStatusCode().value());
-        body.put("message",
-                ex.getReason() == null
-                        ? "Request failed"
-                        : ex.getReason());
-
-        return ResponseEntity
-                .status(ex.getStatusCode())
-                .body(body);
+        return ResponseEntity.status(ex.getStatusCode())
+                .body(new ApiErrorResponse(
+                        Instant.now(),
+                        ex.getStatusCode().value(),
+                        ex.getReason() == null
+                                ? "Request failed"
+                                : ex.getReason(),
+                        MDC.get("requestId")
+                ));
     }
 
-    // Handle unexpected server errors
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Map<String, Object>> handleUnexpected(
+    public ResponseEntity<ApiErrorResponse> unexpected(
             Exception ex) {
 
-        // Avoid exposing internal details or credentials
-        return buildResponse(
+        return response(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "An unexpected server error occurred"
         );
     }
 
-    private ResponseEntity<Map<String, Object>> buildResponse(
+    private ResponseEntity<ApiErrorResponse> response(
             HttpStatus status,
             String message) {
 
-        Map<String, Object> body = new LinkedHashMap<>();
-
-        body.put("timestamp", Instant.now().toString());
-        body.put("status", status.value());
-        body.put("message", message);
-
-        return ResponseEntity.status(status).body(body);
+        return ResponseEntity.status(status)
+                .body(new ApiErrorResponse(
+                        Instant.now(),
+                        status.value(),
+                        message,
+                        MDC.get("requestId")
+                ));
     }
 }
