@@ -45,6 +45,9 @@ rag:
     top-k: 5
     similarity-threshold: 0.0
 
+  context:
+    max-characters: 12000
+
 server:
   port: 8080
 
