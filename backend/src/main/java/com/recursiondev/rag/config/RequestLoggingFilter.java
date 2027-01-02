@@ -25,12 +25,6 @@ public class RequestLoggingFilter
                     RequestLoggingFilter.class
             );
 
-    private static final String REQUEST_ID =
-            "requestId";
-
-    private static final String REQUEST_ID_HEADER =
-            "X-Request-ID";
-
     @Override
     protected boolean shouldNotFilter(
             HttpServletRequest request) {
@@ -49,23 +43,17 @@ public class RequestLoggingFilter
             FilterChain chain)
             throws ServletException, IOException {
 
-        // Generate an ID on the server.
-        // Do not trust arbitrary client-supplied IDs.
-        String requestId = UUID.randomUUID().toString();
+        String requestId =
+                UUID.randomUUID().toString();
 
-        long start = System.nanoTime();
-
-        String method = request.getMethod();
-        String path = request.getServletPath();
+        long startTime = System.nanoTime();
 
         response.setHeader(
-                REQUEST_ID_HEADER,
+                "X-Request-ID",
                 requestId
         );
 
-        // Make the ID available to other SLF4J logs
-        // on this processing thread.
-        MDC.put(REQUEST_ID, requestId);
+        MDC.put("requestId", requestId);
 
         try {
             chain.doFilter(request, response);
@@ -74,20 +62,46 @@ public class RequestLoggingFilter
 
             long durationMs =
                     TimeUnit.NANOSECONDS.toMillis(
-                            System.nanoTime() - start
+                            System.nanoTime() - startTime
                     );
 
-            log.info(
-                    "requestId={} method={} path={} status={} durationMs={}",
-                    requestId,
-                    method,
-                    path,
-                    response.getStatus(),
-                    durationMs
-            );
+            int status = response.getStatus();
 
-            // Avoid leaking request context to other requests
-            MDC.remove(REQUEST_ID);
+            if (status >= 500) {
+
+                log.error(
+                        "API failure requestId={} method={} path={} status={} durationMs={}",
+                        requestId,
+                        request.getMethod(),
+                        request.getServletPath(),
+                        status,
+                        durationMs
+                );
+
+            } else if (status >= 400) {
+
+                log.warn(
+                        "API rejected requestId={} method={} path={} status={} durationMs={}",
+                        requestId,
+                        request.getMethod(),
+                        request.getServletPath(),
+                        status,
+                        durationMs
+                );
+
+            } else {
+
+                log.info(
+                        "API request requestId={} method={} path={} status={} durationMs={}",
+                        requestId,
+                        request.getMethod(),
+                        request.getServletPath(),
+                        status,
+                        durationMs
+                );
+            }
+
+            MDC.remove("requestId");
         }
     }
 }
