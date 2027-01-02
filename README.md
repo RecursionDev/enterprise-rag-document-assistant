@@ -1,21 +1,33 @@
 # Enterprise RAG Document Assistant
 
-An AI-powered document assistant being developed by **RecursionDev**. The project aims to let users upload documents, find relevant information through semantic search, and receive answers grounded in the retrieved content using **Retrieval-Augmented Generation (RAG)**.
+An AI-powered document assistant developed by **RecursionDev** using **Spring Boot, Spring AI, PostgreSQL/pgvector, and Ollama**. It implements PDF/TXT ingestion, vector retrieval, document-grounded chat, conversation history, and document analytics.
 
-> **Development status:** Local infrastructure and the Spring AI chat endpoint have been tested. Document ingestion, grounded RAG answers, citations, and the React chat interface are still being developed.
+> **Status — 1 January 2027:** The backend API implementations described below exist on `main`, but they have **not been verified end-to-end** as part of this documentation update. The frontend `App.jsx` on `main` remains the Vite starter screen, although frontend API service modules exist. This is an active development project, not a production-ready enterprise deployment.
 
 ## Technology stack
 
 | Layer | Technology |
 | --- | --- |
 | Backend | Java 17, Spring Boot 4.0.11, Spring AI 2.0.4, Maven |
-| Frontend | React 19, Vite 8 (initial scaffold) |
+| Frontend | React 19, Vite 8 |
 | Database | PostgreSQL 18, pgvector, Docker Compose |
-| Local AI | Ollama with `llama3.2:3b` and `nomic-embed-text` |
-| Embeddings | 768 dimensions |
-| API tools | Postman, Swagger/OpenAPI, Spring Boot Actuator |
+| Local LLM | Ollama `llama3.2:3b` |
+| Embedding model | Ollama `nomic-embed-text` (768 dimensions) |
+| Developer tools | IntelliJ IDEA, Springdoc OpenAPI, Actuator, Postman |
 
-## Project structure
+## How it works
+
+```text
+PDF/TXT upload -> file validation -> text/page extraction
+   -> token chunking + metadata -> embeddings -> PostgreSQL pgvector
+
+Question -> vector similarity search -> supporting passages
+   -> Ollama chat -> answer + source excerpts -> saved chat history
+```
+
+Source excerpts are retrieved from documents, but citations are not independently verified. Always check critical answers against original documents.
+
+## Repository structure
 
 ```text
 enterprise-rag-document-assistant/
@@ -23,68 +35,70 @@ enterprise-rag-document-assistant/
 │   ├── pom.xml
 │   └── src/main/
 │       ├── java/com/recursiondev/rag/
-│       └── resources/application.yaml
+│       │   ├── config/
+│       │   ├── controller/
+│       │   ├── dto/{request,response}/
+│       │   ├── entity/
+│       │   ├── exception/
+│       │   ├── repository/
+│       │   ├── service/{ai,document}/
+│       │   └── util/
+│       └── resources/{application.yaml,prompts/}
 ├── frontend/
-├── docker-compose.yml
-└── .gitignore
+│   └── src/
+│       ├── App.jsx
+│       ├── config/apiConfig.js
+│       └── services/{api.js,chatService.js,documentService.js}
+└── docker-compose.yml
 ```
 
-## Prerequisites
+## Setup — Windows PowerShell
 
-- JDK 17 and an IDE such as IntelliJ IDEA
-- Node.js and npm
-- Docker Desktop with Docker Compose
-- Ollama installed and running locally
-- Optional: pgAdmin and Postman
+### Prerequisites
 
-## Local setup (Windows PowerShell)
+JDK 17, Maven/Maven Wrapper, Docker Desktop, Node.js/npm, and [Ollama](https://ollama.com/download).
 
-### 1. Clone the repository
+### 1. Clone the project
 
 ```powershell
 git clone https://github.com/RecursionDev/enterprise-rag-document-assistant.git
 cd enterprise-rag-document-assistant
 ```
 
-### 2. Configure the database password
+### 2. Configure PostgreSQL password
 
-Create a root-level `.env` file alongside `docker-compose.yml`:
+Create a `.env` file at the repository root:
 
 ```dotenv
-DB_PASSWORD=choose_a_strong_private_password
+DB_PASSWORD=replace_with_a_private_password
 ```
 
-Keep this password private. `.env` must **never** be committed. If you create `.env.example`, use a placeholder, not a real password.
+**Known configuration issue:** The current checked-in `docker-compose.yml` has an empty `POSTGRES_PASSWORD:` value, while the backend expects `${DB_PASSWORD}`. A root `.env` file alone does **not** connect these settings. Before creating a new container, update the Compose environment line to:
+
+```yaml
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+```
+
+Pass the same password to the Spring Boot process. Do not commit `.env` or actual credentials. Changing the Compose variable does not update an already-initialized PostgreSQL user's password.
 
 ### 3. Start PostgreSQL + pgvector
-
-Start Docker Desktop, then run from the repository root:
 
 ```powershell
 docker compose up -d
 docker ps
-```
-
-The Compose file exposes the database at `127.0.0.1:5435`, with database name `enterprise_rag` and user `postgres`.
-
-Initialize the extension once:
-
-```powershell
 docker exec -it rag-postgres psql -U postgres -d enterprise_rag
 ```
 
-Inside the PostgreSQL shell:
+In `psql`, execute:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS vector;
 SELECT extname, extversion FROM pg_extension WHERE extname = 'vector';
 ```
 
-Exit using `\q`.
+Exit with `\q`. The currently configured host is `127.0.0.1:5435`; database `enterprise_rag`; user `postgres`.
 
-### 4. Install the Ollama models
-
-Install [Ollama](https://ollama.com/download), then run:
+### 4. Download Ollama models
 
 ```powershell
 ollama pull llama3.2:3b
@@ -92,21 +106,11 @@ ollama pull nomic-embed-text
 ollama list
 ```
 
-The Ollama server should be accessible at `http://localhost:11434`.
+Ollama runs at `http://localhost:11434` by default.
 
-### 5. Start the Spring Boot backend
+### 5. Run the backend
 
-Open `backend/pom.xml` as a Maven project in IntelliJ and select **Java 17**.
-
-In **Run → Edit Configurations → RagApplication**, set the environment variable `DB_PASSWORD` to the same password as the root `.env` file. Spring Boot does not automatically read Docker Compose's `.env` file.
-
-If PostgreSQL rejects the `Asia/Calcutta` timezone, add this **VM option**:
-
-```text
--Duser.timezone=Asia/Kolkata
-```
-
-Run `com.recursiondev.rag.RagApplication` in IntelliJ. Alternatively, from PowerShell:
+Set `DB_PASSWORD` in the IntelliJ run configuration, or use PowerShell:
 
 ```powershell
 $env:DB_PASSWORD = "your_private_database_password"
@@ -114,11 +118,13 @@ cd backend
 .\mvnw.cmd spring-boot:run
 ```
 
-The backend is configured for `http://localhost:8080`.
+Use `mvn spring-boot:run` if `mvnw.cmd` is not present. Backend URL: `http://localhost:8080`.
 
-### 6. Start the React frontend
+Current `application.yaml` includes 20 MB upload limit, pgvector dimensions 768, HNSW/cosine distance, chunk size **700**, retrieval top K **5**, similarity threshold **0.0**.
 
-In a separate terminal:
+### 6. Run the frontend
+
+From the repository root in another terminal:
 
 ```powershell
 cd frontend
@@ -126,55 +132,81 @@ npm install
 npm run dev
 ```
 
-The frontend is currently a starter app; full document/chat integration is planned.
+**Frontend state:** API helpers are present, but `frontend/src/App.jsx` on `main` is still the starter page. A connected UI and the required Vite proxy or CORS settings are separate integration tasks.
 
-## API status
+## API reference
 
-| Method | Endpoint | Current status |
+These routes exist in backend controller source. Their successful runtime behavior has not been verified by this README update.
+
+### Documents
+
+| Method | Endpoint | Purpose |
 | --- | --- | --- |
-| GET | `/api/ai/ask?question=Hello` | Implemented and manually tested with Ollama |
-| GET | `/actuator/health` | Configured |
-| GET | `/swagger-ui/index.html` | Swagger configured |
-| POST | `/api/vector/add` | Planned; not verified on `main` |
-| GET | `/api/vector/search?query=...` | Planned; not verified on `main` |
-| — | Document upload, citations, RAG chat | In development |
+| POST | `/api/documents/upload` | Upload PDF/TXT with multipart field `file` |
+| GET | `/api/documents` | List all document metadata |
+| GET | `/api/documents/page?page=0&size=10` | Paginated list (optional `sortBy`, `direction`) |
+| GET | `/api/documents/filter?status=COMPLETED` | Filter by processing status |
+| GET | `/api/documents/search?query=policy` | Search document filenames |
+| GET | `/api/documents/advanced-search?name=policy&from=2026-12-01&to=2026-12-31` | Name, status and upload date filtering |
+| GET | `/api/documents/recent?limit=5` | Recently uploaded document metadata |
+| GET | `/api/documents/matching-filename?name=policy.pdf` | Case-insensitive exact filename matches, not content deduplication |
+| GET | `/api/documents/stats` | Counts by processing status |
+| GET | `/api/documents/storage-stats` | Recorded upload bytes, not physical disk/vector usage |
+| GET | `/api/documents/file-type-stats` | Upload totals by content type |
+| GET | `/api/documents/{id}` | Get one document's metadata |
+| DELETE | `/api/documents/{id}` | Delete document metadata and associated vector chunks |
 
-Example request:
+### RAG chat and conversations
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/api/chat/ask` | Ask question; optional `conversationId` |
+| GET | `/api/conversations` | Paginated conversation list |
+| GET | `/api/conversations/search?keyword=project` | Search conversation titles |
+| GET | `/api/conversations/search-messages?keyword=policy` | Global saved message search |
+| GET | `/api/conversations/{conversationId}/search?keyword=policy` | Search within a conversation |
+| GET | `/api/conversations/{conversationId}/messages` | Conversation messages |
+| GET | `/api/conversations/{conversationId}/activity` | Message count and last activity |
+| GET | `/api/conversations/stats` | Conversation statistics |
+| PATCH | `/api/conversations/{conversationId}` | Rename with JSON `{"title":"New title"}` |
+| DELETE | `/api/conversations/{conversationId}` | Delete conversation and associated chats |
+| GET | `/api/conversations/history` | Global chat history |
+| GET | `/api/conversations/history/{id}` | One saved chat entry |
+| DELETE | `/api/conversations/history/{id}` | Delete a saved chat entry |
+
+Other development endpoints include `GET /api/ai/ask`, `POST /api/vector/add`, `GET /api/vector/search`, `GET /actuator/health` and the Springdoc UI at `/swagger-ui/index.html` when available.
+
+### Example requests
+
+PDF upload (run from the file's directory):
 
 ```powershell
-Invoke-RestMethod "http://localhost:8080/api/ai/ask?question=Hello"
+curl.exe -X POST "http://localhost:8080/api/documents/upload" -F "file=@sample.pdf"
 ```
 
-**Note:** The current AI endpoint is a basic LLM test. It does not yet retrieve documents, so its answers may be inaccurate.
+Document-grounded chat:
 
-## Verify the vector store
-
-Spring AI is configured to initialize `public.vector_store` with **768-dimensional** embeddings. Run in the Docker PostgreSQL database:
-
-```sql
-SELECT COUNT(*) FROM public.vector_store;
-
-SELECT attname, format_type(atttypid, atttypmod)
-FROM pg_attribute
-WHERE attrelid = 'public.vector_store'::regclass
-  AND attname = 'embedding';
+```powershell
+$body = @{ question = "Summarize the uploaded policy" } | ConvertTo-Json
+Invoke-RestMethod -Uri "http://localhost:8080/api/chat/ask" -Method Post -ContentType "application/json" -Body $body
 ```
 
-The embedding column should be `vector(768)`. A zero row count is normal before documents are ingested.
+To continue the conversation, pass the UUID returned by the API as `conversationId`.
 
-## Development roadmap
+## Current limitations and roadmap
 
-1. **Vector store testing:** Add sample text, generate embeddings, and perform similarity search.
-2. **Document ingestion:** Upload PDF/text documents, extract content, split into chunks, and index embeddings.
-3. **RAG workflow:** Retrieve relevant document chunks and use them as context for grounded answers.
-4. **Structured responses:** Add answer DTOs/records, source citations, and error handling.
-5. **Frontend integration:** Build document upload, chat, and citation views in React.
-6. **Production readiness:** Add authorization, tenant/workspace isolation, input validation, and testing.
+- Finish wiring the React UI to document upload, chat, source display, and conversation APIs.
+- Perform compilation, Postman/integration tests, and improve partial indexing failure recovery.
+- Add **authentication, document ownership, and per-user/tenant authorization** before handling private enterprise files.
+- Verify source citation correctness and answer grounding against documents.
+- Replace development-only database initialization with migrations and secure production configuration.
 
-## Team guidelines
+The backend adds `X-Request-ID` response headers for request tracing. Do not log sensitive text or credentials.
 
-Create feature branches, make focused commits, and review changes through pull requests. Do not upload credentials, private documents, or sensitive data to this public repository.
+## Team workflow
+
+Prefer feature branches, focused commits, and reviewed pull requests. Never commit secrets, `.env`, database volumes, or sensitive sample documents.
 
 ---
 
-Maintained by [RecursionDev](https://github.com/RecursionDev). **Project in active development.**
+Maintained by [RecursionDev](https://github.com/RecursionDev) · Active development.

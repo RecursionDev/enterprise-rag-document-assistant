@@ -12,33 +12,35 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
 public interface ChatHistoryRepository
         extends JpaRepository<ChatHistory, UUID> {
 
-    // Existing methods
-    List<ChatHistory> findAllByOrderByCreatedAtDesc();
-
+    // Existing global history
     List<ChatHistory>
-    findByConversation_IdOrderByCreatedAtAsc(
-            UUID conversationId
-    );
+    findAllByOrderByCreatedAtDescIdDesc();
 
-    // Paginated chat history
-    Page<ChatHistory> findAllByOrderByCreatedAtDesc(
+    Page<ChatHistory>
+    findAllByOrderByCreatedAtDescIdDesc(
             Pageable pageable
     );
 
-    // Paginated conversation messages
+    // Existing conversation history
+    List<ChatHistory>
+    findByConversation_IdOrderByCreatedAtAscIdAsc(
+            UUID conversationId
+    );
+
     Page<ChatHistory>
-    findByConversation_IdOrderByCreatedAtAsc(
+    findByConversation_IdOrderByCreatedAtAscIdAsc(
             UUID conversationId,
             Pageable pageable
     );
 
-    // Remove messages before deleting their conversation
+    // Existing conversation cleanup
     @Modifying
     @Query("""
             DELETE FROM ChatHistory h
@@ -46,5 +48,14 @@ public interface ChatHistoryRepository
             """)
     int deleteAllForConversation(
             @Param("conversationId") UUID conversationId
+    );
+
+    // New: count saved Q&A records
+    long countByConversation_Id(UUID conversationId);
+
+    // New: latest message in a conversation
+    Optional<ChatHistory>
+    findTopByConversation_IdOrderByCreatedAtDescIdDesc(
+            UUID conversationId
     );
 }
