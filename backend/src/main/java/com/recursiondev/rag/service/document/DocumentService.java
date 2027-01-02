@@ -176,6 +176,13 @@ public class DocumentService {
         return repository.findAll(pageable)
                 .map(this::toResponse);
     }
+    @Transactional(readOnly = true)
+    public List<DocumentResponse> getRecentDocuments() {
+        return repository.findTop5ByOrderByUploadedAtDesc()
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
 
     // Filter by processing status
     @Transactional(readOnly = true)
