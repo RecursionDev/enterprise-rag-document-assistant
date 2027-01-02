@@ -5,6 +5,7 @@ import com.recursiondev.rag.dto.response.DocumentResponse;
 import com.recursiondev.rag.dto.response.DocumentStatsResponse;
 import com.recursiondev.rag.entity.UploadedDocument;
 import com.recursiondev.rag.enums.DocumentStatus;
+import com.recursiondev.rag.exception.DocumentProcessingException;
 import com.recursiondev.rag.repository.DocumentRepository;
 import com.recursiondev.rag.service.EmbeddingService;
 import com.recursiondev.rag.util.FileValidationUtil;
@@ -42,21 +43,33 @@ public class DocumentService {
     private final PdfProcessingService pdfService;
     private final ChunkingService chunkingService;
     private final EmbeddingService embeddingService;
+    private final DocumentUploadGuard uploadGuard;
 
     public DocumentService(
             DocumentRepository repository,
             PdfProcessingService pdfService,
             ChunkingService chunkingService,
-            EmbeddingService embeddingService) {
+            EmbeddingService embeddingService,
+            DocumentUploadGuard uploadGuard) {
 
         this.repository = repository;
         this.pdfService = pdfService;
         this.chunkingService = chunkingService;
         this.embeddingService = embeddingService;
+        this.uploadGuard = uploadGuard;
     }
 
-    // Upload PDF or TXT document
+    // Public upload entry point with duplicate-processing guard
     public DocumentResponse upload(MultipartFile file) {
+
+        return uploadGuard.execute(
+                file,
+                () -> processUpload(file)
+        );
+    }
+
+    // Internal document processing workflow
+    private DocumentResponse processUpload(MultipartFile file) {
 
         FileValidationUtil.validate(file);
 
@@ -74,10 +87,12 @@ public class DocumentService {
         entity = repository.save(entity);
 
         try {
-            List<Document> extracted = pdfService.extract(file);
+
+            List<Document> extracted =
+                    pdfService.extract(file);
 
             if (extracted == null || extracted.isEmpty()) {
-                throw new IllegalArgumentException(
+                throw new DocumentProcessingException(
                         "Document contains no readable content"
                 );
             }
@@ -86,6 +101,10 @@ public class DocumentService {
 
             for (Document document : extracted) {
 
+                if (document == null) {
+                    continue;
+                }
+
                 String text = document.getText();
 
                 if (text == null || text.isBlank()) {
@@ -93,14 +112,19 @@ public class DocumentService {
                 }
 
                 Map<String, Object> metadata =
-                        new HashMap<>(document.getMetadata());
+                        new HashMap<>(
+                                document.getMetadata()
+                        );
 
                 metadata.put(
                         "document_id",
                         entity.getId().toString()
                 );
 
-                metadata.put("file_name", fileName);
+                metadata.put(
+                        "file_name",
+                        fileName
+                );
 
                 prepared.add(
                         new Document(text, metadata)
@@ -111,7 +135,7 @@ public class DocumentService {
                     chunkingService.split(prepared);
 
             if (chunks == null || chunks.isEmpty()) {
-                throw new IllegalArgumentException(
+                throw new DocumentProcessingException(
                         "No readable text chunks generated"
                 );
             }
@@ -120,9 +144,16 @@ public class DocumentService {
 
             entity.setStatus(DocumentStatus.COMPLETED);
 
-            return toResponse(repository.save(entity));
+            return toResponse(
+                    repository.save(entity)
+            );
 
         } catch (ResponseStatusException ex) {
+
+            markAsFailed(entity);
+            throw ex;
+
+        } catch (DocumentProcessingException ex) {
 
             markAsFailed(entity);
             throw ex;
@@ -139,8 +170,8 @@ public class DocumentService {
 
         } catch (Exception ex) {
 
-            ex.printStackTrace();
             markAsFailed(entity);
+
             throw new ResponseStatusException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     "Document processing failed",
@@ -150,6 +181,7 @@ public class DocumentService {
     }
 
     private void markAsFailed(UploadedDocument entity) {
+
         entity.setStatus(DocumentStatus.FAILED);
         repository.save(entity);
     }
@@ -240,6 +272,7 @@ public class DocumentService {
     // Retrieve document using UUID
     @Transactional(readOnly = true)
     public DocumentResponse getDocumentById(UUID id) {
+
         return toResponse(findDocument(id));
     }
 
@@ -258,7 +291,9 @@ public class DocumentService {
 
         document.setStatus(status);
 
-        return toResponse(repository.save(document));
+        return toResponse(
+                repository.save(document)
+        );
     }
 
     // Delete document and associated vector embeddings

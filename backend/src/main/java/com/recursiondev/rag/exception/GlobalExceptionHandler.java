@@ -3,7 +3,7 @@ package com.recursiondev.rag.exception;
 
 import com.recursiondev.rag.dto.response.ApiErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
-
+import com.recursiondev.rag.exception.DocumentProcessingException;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -52,6 +52,17 @@ public class GlobalExceptionHandler {
                 "Invalid request body"
         );
     }
+
+    @ExceptionHandler(DocumentProcessingException.class)
+    public ResponseEntity<ApiErrorResponse> processingError(
+            DocumentProcessingException ex) {
+
+        return response(
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                ex.getMessage()
+        );
+    }
+
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ApiErrorResponse> httpError(
