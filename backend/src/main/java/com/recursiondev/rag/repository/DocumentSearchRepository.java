@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 public interface DocumentSearchRepository
@@ -26,10 +27,20 @@ public interface DocumentSearchRepository
                 :status IS NULL
                 OR d.status = :status
             )
+            AND (
+                :fromDate IS NULL
+                OR d.uploadedAt >= :fromDate
+            )
+            AND (
+                :toDateExclusive IS NULL
+                OR d.uploadedAt < :toDateExclusive
+            )
             """)
     Page<UploadedDocument> search(
             @Param("name") String name,
             @Param("status") DocumentStatus status,
+            @Param("fromDate") LocalDateTime fromDate,
+            @Param("toDateExclusive") LocalDateTime toDateExclusive,
             Pageable pageable
     );
 }
