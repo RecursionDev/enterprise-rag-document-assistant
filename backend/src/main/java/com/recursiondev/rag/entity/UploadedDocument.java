@@ -1,7 +1,10 @@
+
 package com.recursiondev.rag.entity;
 
 import com.recursiondev.rag.enums.DocumentStatus;
+
 import jakarta.persistence.*;
+
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -9,8 +12,18 @@ import java.util.UUID;
 @Table(
         name = "uploaded_documents",
         indexes = {
-                @Index(name = "idx_document_status", columnList = "status"),
-                @Index(name = "idx_document_uploaded_at", columnList = "uploaded_at")
+                @Index(
+                        name = "idx_document_status",
+                        columnList = "status"
+                ),
+                @Index(
+                        name = "idx_document_uploaded_at",
+                        columnList = "uploaded_at"
+                ),
+                @Index(
+                        name = "idx_document_owner",
+                        columnList = "owner_id"
+                )
         }
 )
 public class UploadedDocument {
@@ -28,14 +41,21 @@ public class UploadedDocument {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private DocumentStatus status = DocumentStatus.UPLOADED;
+    private DocumentStatus status =
+            DocumentStatus.UPLOADED;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime uploadedAt;
 
+    @Column(name = "owner_id")
+    private UUID ownerId;
+
     @PrePersist
     public void onCreate() {
-        uploadedAt = LocalDateTime.now();
+
+        if (uploadedAt == null) {
+            uploadedAt = LocalDateTime.now();
+        }
     }
 
     public UUID getId() {
@@ -76,5 +96,13 @@ public class UploadedDocument {
 
     public LocalDateTime getUploadedAt() {
         return uploadedAt;
+    }
+
+    public UUID getOwnerId() {
+        return ownerId;
+    }
+
+    public void setOwnerId(UUID ownerId) {
+        this.ownerId = ownerId;
     }
 }

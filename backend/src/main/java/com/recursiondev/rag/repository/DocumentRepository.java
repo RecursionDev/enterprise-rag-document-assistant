@@ -16,28 +16,33 @@ import java.util.UUID;
 public interface DocumentRepository
         extends JpaRepository<UploadedDocument, UUID> {
 
-    // Existing filename search
     List<UploadedDocument>
     findByFileNameContainingIgnoreCaseOrderByUploadedAtDesc(
             String fileName
     );
 
-    // Existing status filtering
     Page<UploadedDocument> findByStatus(
             DocumentStatus status,
             Pageable pageable
     );
 
-    // Existing statistics
     long countByStatus(DocumentStatus status);
 
-    // Existing recent documents
     List<UploadedDocument>
     findTop5ByOrderByUploadedAtDesc();
 
-    // New: exact filename matching, ignoring case
     List<UploadedDocument>
     findByFileNameIgnoreCaseOrderByUploadedAtDescIdDesc(
             String fileName
+    );
+
+    boolean existsByFileNameIgnoreCaseAndStatus(
+            String fileName,
+            DocumentStatus status
+    );
+
+    Page<UploadedDocument> findByOwnerId(
+            UUID ownerId,
+            Pageable pageable
     );
 }
