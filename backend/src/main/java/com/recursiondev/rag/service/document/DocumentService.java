@@ -59,7 +59,6 @@ public class DocumentService {
         this.uploadGuard = uploadGuard;
     }
 
-    // Public upload entry point with duplicate-processing guard
     public DocumentResponse upload(MultipartFile file) {
 
         return uploadGuard.execute(
@@ -68,8 +67,8 @@ public class DocumentService {
         );
     }
 
-    // Internal document processing workflow
-    private DocumentResponse processUpload(MultipartFile file) {
+    private DocumentResponse processUpload(
+            MultipartFile file) {
 
         FileValidationUtil.validate(file);
 
@@ -87,7 +86,6 @@ public class DocumentService {
         entity = repository.save(entity);
 
         try {
-
             List<Document> extracted =
                     pdfService.extract(file);
 
@@ -101,13 +99,10 @@ public class DocumentService {
 
             for (Document document : extracted) {
 
-                if (document == null) {
-                    continue;
-                }
+                if (document == null
+                        || document.getText() == null
+                        || document.getText().isBlank()) {
 
-                String text = document.getText();
-
-                if (text == null || text.isBlank()) {
                     continue;
                 }
 
@@ -127,7 +122,10 @@ public class DocumentService {
                 );
 
                 prepared.add(
-                        new Document(text, metadata)
+                        new Document(
+                                document.getText(),
+                                metadata
+                        )
                 );
             }
 
@@ -180,13 +178,13 @@ public class DocumentService {
         }
     }
 
-    private void markAsFailed(UploadedDocument entity) {
+    private void markAsFailed(
+            UploadedDocument entity) {
 
         entity.setStatus(DocumentStatus.FAILED);
         repository.save(entity);
     }
 
-    // Retrieve all documents
     @Transactional(readOnly = true)
     public List<DocumentResponse> getAllDocuments() {
 
@@ -196,7 +194,6 @@ public class DocumentService {
                 .toList();
     }
 
-    // Pagination and sorting
     @Transactional(readOnly = true)
     public Page<DocumentResponse> getDocuments(
             int page,
@@ -215,7 +212,6 @@ public class DocumentService {
                 .map(this::toResponse);
     }
 
-    // Filter documents by processing status
     @Transactional(readOnly = true)
     public Page<DocumentResponse> getDocumentsByStatus(
             DocumentStatus status,
@@ -241,7 +237,6 @@ public class DocumentService {
         ).map(this::toResponse);
     }
 
-    // Search documents by filename
     @Transactional(readOnly = true)
     public List<DocumentResponse> searchDocuments(
             String query) {
@@ -269,14 +264,12 @@ public class DocumentService {
                 .toList();
     }
 
-    // Retrieve document using UUID
     @Transactional(readOnly = true)
     public DocumentResponse getDocumentById(UUID id) {
 
         return toResponse(findDocument(id));
     }
 
-    // Update document processing status
     public DocumentResponse updateStatus(
             UUID id,
             DocumentStatus status) {
@@ -296,17 +289,14 @@ public class DocumentService {
         );
     }
 
-    // Delete document and associated vector embeddings
     public void deleteDocument(UUID id) {
 
         UploadedDocument document = findDocument(id);
 
         embeddingService.deleteDocumentEmbeddings(id);
-
         repository.delete(document);
     }
 
-    // Document dashboard statistics
     @Transactional(readOnly = true)
     public DocumentStatsResponse getDocumentStats() {
 
@@ -327,7 +317,6 @@ public class DocumentService {
         );
     }
 
-    // Create pageable object
     private Pageable createPageable(
             int page,
             int size,

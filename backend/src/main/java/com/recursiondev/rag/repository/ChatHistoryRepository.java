@@ -3,6 +3,7 @@ package com.recursiondev.rag.repository;
 
 import com.recursiondev.rag.entity.ChatHistory;
 
+import com.recursiondev.rag.enums.DocumentStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -32,6 +33,11 @@ public interface ChatHistoryRepository
     List<ChatHistory>
     findByConversation_IdOrderByCreatedAtAscIdAsc(
             UUID conversationId
+    );
+
+    boolean existsByFileNameIgnoreCaseAndStatus(
+            String fileName,
+            DocumentStatus status
     );
 
     Page<ChatHistory>
