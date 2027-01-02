@@ -24,10 +24,14 @@ public class ChatController {
     public ResponseEntity<ChatResponse> askQuestion(
             @Valid @RequestBody ChatRequest request) {
 
-        ChatResponse response = ragService.ask(
-                request.question(),
-                request.conversationId()
-        );
+        String cleanQuestion =
+                request.question().strip();
+
+        ChatResponse response =
+                ragService.ask(
+                        cleanQuestion,
+                        request.conversationId()
+                );
 
         return ResponseEntity.ok(response);
     }
