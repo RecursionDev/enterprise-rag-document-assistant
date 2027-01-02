@@ -349,30 +349,13 @@ public class DocumentService {
     }
 
     private UploadedDocument findDocument(UUID id) {
-
         return repository.findById(id)
-<<<<<<< HEAD
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Document not found"
                 ));
-        
     }
-    
-    public void deleteDocument(UUID id) {
 
-        UploadedDocument document = findDocument(id);
-
-        repository.delete(document);
-=======
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Document not found"
-                        )
-                );
->>>>>>> origin/main
-    }
 
     private DocumentResponse toResponse(
             UploadedDocument document) {
